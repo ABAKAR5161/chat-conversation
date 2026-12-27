@@ -1,11 +1,23 @@
 import express from "express";
-import { logging, logout, signup } from "../controllers/auth.controller.js";
+import { rateLimit } from "express-rate-limit";
+import { login, logout, signup } from "../controllers/auth.controller.js";
+import { optionalProtectRoute } from "../middlewares/protectRoute.js";
 
-const router = express.Router();
+const createLimiter = (limit) => rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    message: { message: "Trop de tentatives. Réessayez dans 15 minutes." },
+});
 
-router.post("/signup", signup);
-router.post("/login", logging);
-router.post("/logout", logout);
+export default function createAuthRouter({ authLimit }) {
+    const router = express.Router();
 
+    // Compteurs séparés : se tromper à l'inscription ne bloque pas la connexion.
+    router.post("/signup", createLimiter(authLimit), signup);
+    router.post("/login", createLimiter(authLimit), login);
+    router.post("/logout", optionalProtectRoute, logout);
 
-export default router
+    return router;
+}

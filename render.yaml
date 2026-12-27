@@ -2,10 +2,13 @@ services:
   - type: web
     name: chat-conversation
     runtime: node
-    buildCommand: npm ci && npm ci --prefix frontend && npm run build --prefix frontend
+    # NODE_ENV=production ferait ignorer Vite et Tailwind : --include=dev les installe pour le build.
+    buildCommand: npm ci && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
     startCommand: npm start
-    healthCheckPath: /
+    healthCheckPath: /api/health
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: NODE_ENV
         value: production
       - key: MONGO_URI

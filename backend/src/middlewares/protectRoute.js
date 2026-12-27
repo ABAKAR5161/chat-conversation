@@ -1,58 +1,24 @@
+import { authenticateToken } from "../utils/authenticateToken.js";
 
-import { config } from "dotenv";
-import jwt from "jsonwebtoken";
-import User from "../models/auth.model.js";
+function readToken(req) {
+    if (req.cookies?.jwt) return req.cookies.jwt;
 
-config();
+    const authHeader = req.headers.authorization;
+    return authHeader?.startsWith("Bearer ") ? authHeader.slice("Bearer ".length) : null;
+}
 
-async function authenticate(req, res, next, allowUnauthenticated) {
-    try {
-        let token = req.cookies?.jwt;
+export async function optionalProtectRoute(req, res, next) {
+    req.token = readToken(req);
+    req.user = await authenticateToken(req.token);
+    next();
+}
 
-        if (!token) {
-            const authHeader = req.headers.authorization;
-            token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;
-        }
+export async function protectRoute(req, res, next) {
+    req.token = readToken(req);
+    req.user = await authenticateToken(req.token);
 
-        if (!token) {
-            if (allowUnauthenticated) {
-                req.user = null;
-                return next();
-            }
-            return res.status(401).json({ message: "Unauthorized - No token provided" });
-        }
-
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        const user = await User.findById(decoded.userId).select("-password");
-
-        if (!user) {
-            if (allowUnauthenticated) {
-                req.user = null;
-                return next();
-            }
-            return res.status(404).json({ message: "User not found" });
-        }
-
-        req.user = user;
-        return next();
-    } catch (error) {
-        if (error.name === "TokenExpiredError" || error.name === "JsonWebTokenError") {
-            if (allowUnauthenticated) {
-                req.user = null;
-                return next();
-            }
-            return res.status(401).json({ message: "Unauthorized - Invalid or Expired Token " });
-        }
-
-        console.log("Error in protectRoute middleware", error);
-        return res.status(500).json({ message: "Internal Server Error" });
+    if (!req.user) {
+        return res.status(401).json({ message: "Session expirée ou invalide. Reconnectez-vous." });
     }
-}
-
-export function protectRoute(req, res, next) {
-    return authenticate(req, res, next, false);
-}
-
-export function optionalProtectRoute(req, res, next) {
-    return authenticate(req, res, next, true);
+    next();
 }

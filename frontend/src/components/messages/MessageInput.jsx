@@ -1,69 +1,62 @@
-
 import { useState } from "react";
 import { BsSend } from "react-icons/bs";
 import useStoreMessage from "../../store/useMessage";
+import { getErrorMessage } from "../../utils/errorMessage";
+
+const MAX_LENGTH = 2000;
 
 const MessageInput = () => {
   const [message, setMessage] = useState("");
-  const { sendMessage, selectedConversations, addMessage } = useStoreMessage();
-  const [error, setError] = useState({});
-  const currentUserId = selectedConversations?._id;
-   
+  const [error, setError] = useState("");
+  const { sendMessage, selectedConversations, isSendingMessage } = useStoreMessage();
+
   const handleChange = (event) => {
     setMessage(event.target.value);
-    setError(prevError => ({
-      ...prevError,
-      message: "",
-
-    }));
+    setError("");
   }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    const nextErrors = {};
+    if (isSendingMessage) return;
     if (!message.trim()) {
-      nextErrors.message = "Message est obligatoire."
+      setError("Le message est obligatoire.");
+      return;
     }
-    setError(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+
     try {
-      if (!currentUserId) {
-        return;
-      }
-      const response = await sendMessage(currentUserId, { message });
-      addMessage(response);
-      setMessage("")
-    } catch (error) {
-      setError(prevMessage => ({
-        ...prevMessage,
-        message: error.response?.data?.message
-          || "Échec D'envoyer message."
-      }))
+      await sendMessage(selectedConversations._id, message);
+      setMessage("");
+    } catch (sendError) {
+      setError(getErrorMessage(sendError, "Échec de l'envoi du message. Réessayez."));
     }
-   
   }
-  
- 
+
   return (
-    <form
-      onSubmit={handleSubmit} className="shrink-0 px-3 pb-2 pt-1 sm:px-4">
-      <div className="relative w-full">
+    <form onSubmit={handleSubmit} className="shrink-0 px-3 pb-3 pt-2 sm:px-4">
+      {error && <p id="message-error" role="alert" className="form-error">{error}</p>}
+      <div className="flex items-center gap-2">
         <input
           onChange={handleChange}
           value={message}
           name="message"
           type="text"
-          className="input block w-full rounded-lg border-gray-500 bg-gray-700 p-2.5 pe-11 text-sm text-white"
-          placeholder="Send a message"
+          autoComplete="off"
+          maxLength={MAX_LENGTH}
+          readOnly={isSendingMessage}
+          className="input input-bordered h-11 min-w-0 flex-1 text-base"
+          placeholder="Écrivez un message"
+          aria-label="Message"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "message-error" : undefined}
         />
-        {error?.message && <p id="message-error" className="py-1 text-sm text-orange-900 font-semibold">{error.message}</p>}
-     
-          <button  className="absolute inset-y-0 end-0 flex items-center pe-3" type="submit">
-            <BsSend />
-          </button>
-        
+        <button
+          type="submit"
+          className="btn btn-square h-11 min-h-0 w-11 border-0 bg-sky-700 text-white hover:bg-sky-600"
+          aria-label="Envoyer le message"
+        >
+          <BsSend aria-hidden="true" />
+        </button>
       </div>
-      
     </form>
   );
 }

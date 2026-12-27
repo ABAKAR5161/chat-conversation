@@ -22,11 +22,6 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
-    confirmPassword: {
-        type: String,
-        required: true,
-        select: false,
-    },
     gender: {
         type: String,
         enum: ["male", "female"],

@@ -1,30 +1,12 @@
-import express from "express";
-import cookieParser from "cookie-parser";
-import cors from "cors"
-import authRoute from "./routes/auth.route.js";
-import messageRoute from "./routes/message.route.js";
-import userRoute from "./routes/user.route.js"
-import connectDB from "./confid/db.js";
-import { app, server } from "./socket/socket.js";
-import path from "node:path";
+import "dotenv/config"; // En premier : les autres modules lisent process.env.
+import http from "node:http";
+import mongoose from "mongoose";
+import { createApp } from "./app.js";
+import connectDB from "./config/db.js";
+import { initSocket } from "./socket/socket.js";
 
 const PORT = process.env.PORT || 5000;
-const __dirname = path.resolve()
-app.use(express.json());
-app.use(cors({
-  origin: "http://localhost:5173",
-  credentials: true,
-}));
-app.use(cookieParser());
-app.use("/api/auth", authRoute);
-app.use("/api/messages", messageRoute);
-app.use("/api/users", userRoute);
-
-app.use(express.static(path.join(__dirname, "/frontend/dist")));
-
-app.get("/{*splat}", (req, res) => {
-  res.sendFile(path.join(__dirname, "frontend", "dist", "index.html"));
-});
+const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const startServer = async () => {
   for (const name of ["MONGO_URI", "JWT_SECRET"]) {
@@ -33,9 +15,21 @@ const startServer = async () => {
     }
   }
 
+  const server = http.createServer(createApp());
+  const io = initSocket(server);
+
+  const shutdown = async () => {
+    setTimeout(() => process.exit(1), SHUTDOWN_TIMEOUT_MS).unref();
+    await io.close(); // Ferme aussi le serveur HTTP.
+    await mongoose.disconnect();
+    process.exit(0);
+  };
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+
   await connectDB();
   server.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
+    console.log(`Server is running on port http://localhost:${PORT}`);
   });
 };
 

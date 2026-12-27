@@ -1,111 +1,68 @@
 import bcrypt from "bcryptjs";
-import generateToken from "../utils/generateToken.js";
-import { config } from "dotenv";
 import User from "../models/auth.model.js";
-config();
+import { disconnectSession } from "../socket/socket.js";
+import generateToken, { cookieOptions } from "../utils/generateToken.js";
+import { formatAuthUser } from "../utils/formatAuthUser.js";
+import { cleanEmail, validateSignup } from "../utils/validation.js";
 
-const formatAuthUser = (user) => ({
-    _id: user._id,
-    userName: user.userName,
-    fullName: user.fullName,
-    email: user.email,
-    gender: user.gender,
-});
+const SALT_ROUNDS = 10;
+const EMAIL_TAKEN = "Un compte existe déjà avec cet email. Connectez-vous.";
+
+// Comparé quand l'email est inconnu, pour que le temps de réponse ne révèle pas les comptes existants.
+const DUMMY_HASH = bcrypt.hashSync("compte-inexistant", SALT_ROUNDS);
 
 export const signup = async (req, res) => {
-    try {
-        const { userName, fullName, email, password, confirmPassword, gender } = req.body;
-
-        if (!userName || !fullName || !email || !password || !confirmPassword || !gender) {
-            return res.status(400).json({ message: "All filts must be required." });
-        };
-
-        if (!["male", "female"].includes(gender)) {
-            return res.status(400).json({ message: "Gender must be male or female." });
-        }
-        
-        if (password.length < 8 || password !== confirmPassword) {
-            return res.status(400).json({ message: "Password must be at least 8 characters and confirmPassword must match password" });
-        };
-        
-        const cleanUserName = userName.trim();
-        const cleanFullName = fullName.trim();
-        const cleanEmail = email.trim().toLowerCase();
-        const existingUser = await User.findOne({ email: cleanEmail });
-        if (existingUser) {
-            return res.status(400).json({ message: "User exist, please try to loging." });
-        }
-        const salt = await bcrypt.genSalt(10);
-        const isHashPassword = await bcrypt.hash(password, salt);
-        const isHashConfirmPassword = await bcrypt.hash(password, salt);
-        const newUser =  new User({
-            userName: cleanUserName,
-            fullName: cleanFullName,
-            email: cleanEmail,
-            password: isHashPassword,
-            confirmPassword: isHashConfirmPassword,
-            gender,
-        });
-        await newUser.save();
-        generateToken(newUser._id, res);
-        return res.status(201).json({
-            message: "User signup successfull!",
-            authUser: formatAuthUser(newUser),
-        });
-
-    } catch (error) {
-        console.log("Error in signup controller", error);
-        return res.status(500).json({ error: "Internal Server Error" });
-        
+    const { data, error } = validateSignup(req.body);
+    if (error) {
+        return res.status(400).json({ message: error });
     }
-    
+
+    if (await User.exists({ email: data.email })) {
+        return res.status(409).json({ message: EMAIL_TAKEN });
+    }
+
+    const password = await bcrypt.hash(data.password, SALT_ROUNDS);
+
+    let newUser;
+    try {
+        newUser = await User.create({ ...data, password });
+    } catch (createError) {
+        // Deux inscriptions simultanées avec le même email : l'index unique tranche.
+        if (createError.code === 11000) {
+            return res.status(409).json({ message: EMAIL_TAKEN });
+        }
+        throw createError;
+    }
+
+    generateToken(newUser._id, res);
+    return res.status(201).json({
+        message: "Compte créé.",
+        authUser: formatAuthUser(newUser),
+    });
 };
 
-export const logging = async (req, res) => {
-    try {
-        const { email, password } = req.body;
-        if (!email || !password) {
-            return res.status(400).json({ message: "All fielts are provider." });
-        }
-        if (password.length < 8) {
-            return res.status(400).json({ message: "Password must be at least 8 characters" });
-        }
-        const cleanEmail = email.trim().toLowerCase();
-        const existingUser = await User.findOne({ email: cleanEmail });
-        if (!existingUser) {
-            return res.status(400).json({ message: "Credential Error" });
-        }
-        const isValidPassword = await bcrypt.compare(password, existingUser.password);
-        if (!isValidPassword) {
-            return res.status(200).json({ message: "Credential Error" });
-        }
-        generateToken(existingUser._id, res);
-        return res.status(200).json({
-            message: "User loging success!",
-            authUser: formatAuthUser(existingUser),
-        });
-    } catch (error) {
-        console.log("Error in loging controller", error);
-        return res.status(500).json({ error: "Internal Server Error" });
+export const login = async (req, res) => {
+    const email = cleanEmail(req.body?.email);
+    const password = req.body?.password;
+    if (!email || typeof password !== "string" || !password) {
+        return res.status(400).json({ message: "Email et mot de passe sont obligatoires." });
     }
+
+    const existingUser = await User.findOne({ email });
+    const isValidPassword = await bcrypt.compare(password, existingUser?.password ?? DUMMY_HASH);
+    if (!existingUser || !isValidPassword) {
+        return res.status(401).json({ message: "Email ou mot de passe incorrect." });
+    }
+
+    generateToken(existingUser._id, res);
+    return res.status(200).json({
+        message: "Connexion réussie.",
+        authUser: formatAuthUser(existingUser),
+    });
 };
 
-export const logout = async (_, res) => {
-    try {
-        res.clearCookie("jwt", {
-            httpOnly: true,
-            secure: process.env.NODE_ENV === "production",
-            sameSite: "strict",
-            path: "/",
-        });
-
-        return res.status(200).json({
-            success: true,
-            message: "Logout successful!"
-        });
-    } catch (error) {
-        console.log("Error in logout controller", error);
-        return res.status(500).json({ error: "Internal Server Error" });
-    }
+export const logout = (req, res) => {
+    if (req.user) disconnectSession(req.token);
+    res.clearCookie("jwt", cookieOptions());
+    return res.status(200).json({ message: "Déconnexion réussie." });
 };
-

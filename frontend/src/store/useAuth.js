@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import axiosInstance from "../lib/axios";
+import useStoreMessage from "./useMessage";
+import useStoreUser from "./useUsers";
 
 const useStoreAuth = create((set) => ({
     authUser: null,
@@ -42,6 +44,9 @@ const useStoreAuth = create((set) => ({
     },
     logout: async () => {
         const response = await axiosInstance.post("/auth/logout");
+        // Rien du compte précédent ne doit rester visible pour le suivant.
+        useStoreMessage.getState().reset();
+        useStoreUser.getState().reset();
         set({ authUser: null });
         return response.data;
     }
