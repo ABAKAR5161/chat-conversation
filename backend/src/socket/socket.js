@@ -1,34 +1,63 @@
-import express from "express";
-import http from "node:http";
+import cookieParser from "cookie-parser";
 import { Server } from "socket.io";
+import { authenticateToken } from "../utils/authenticateToken.js";
 
-const app = express();
-const server = http.createServer(app);
-const io = new Server(server, {
-    cors: {
-        origin:["http://localhost:5173"],
-        methods: ["GET", "POST"]
-    },
-});
-const userSocketMap = {};
-export const getReceiverSocketId = (receiverId) =>{
-    return userSocketMap[receiverId];
- };
-io.on("connection", (socket) => {
-    console.log("A user connected", socket.id);
-    
-    const userId = socket.handshake.query.userId;
-    if (userId !== "undefined") {
-        userSocketMap[userId] = socket.id;
+let io = null;
+const connectionCounts = new Map(); // userId -> nombre d'onglets connectés
+const parseCookies = cookieParser();
+
+const userRoom = (userId) => `user:${userId}`;
+const sessionRoom = (token) => `session:${token}`;
+const onlineUsers = () => [...connectionCounts.keys()];
+
+// L'identité vient du cookie signé, jamais d'une valeur envoyée par le client.
+async function authenticateSocket(socket, next) {
+    try {
+        const { request } = socket;
+        await new Promise((resolve) => parseCookies(request, {}, resolve));
+
+        const token = request.cookies?.jwt;
+        const user = await authenticateToken(token);
+        if (!user) return next(new Error("Non autorisé"));
+
+        socket.data.userId = user._id.toString();
+        socket.data.token = token;
+        return next();
+    } catch (error) {
+        console.error("Erreur d'authentification Socket.IO", error);
+        return next(new Error("Erreur interne du serveur"));
     }
-    io.emit("getOnLineUsers", Object.keys(userSocketMap));
+}
+
+function handleConnection(socket) {
+    const { userId, token } = socket.data;
+    socket.join([userRoom(userId), sessionRoom(token)]);
+    connectionCounts.set(userId, (connectionCounts.get(userId) ?? 0) + 1);
+    io.emit("getOnLineUsers", onlineUsers());
 
     socket.on("disconnect", () => {
-        console.log("A user disconnected", socket.id);
-        delete userSocketMap[userId];
-        io.emit("getOnLineUsers", Object.keys(userSocketMap));
-        
+        const remaining = connectionCounts.get(userId) - 1;
+        if (remaining > 0) {
+            connectionCounts.set(userId, remaining);
+            return;
+        }
+        connectionCounts.delete(userId);
+        io.emit("getOnLineUsers", onlineUsers());
     });
-    
-});
-export { app, server, io };
+}
+
+export function initSocket(server) {
+    connectionCounts.clear();
+    io = new Server(server);
+    io.use(authenticateSocket);
+    io.on("connection", handleConnection);
+    return io;
+}
+
+export function emitToUsers(userIds, event, payload) {
+    io?.to(userIds.map(userRoom)).emit(event, payload);
+}
+
+export function disconnectSession(token) {
+    io?.in(sessionRoom(token)).disconnectSockets(true);
+}

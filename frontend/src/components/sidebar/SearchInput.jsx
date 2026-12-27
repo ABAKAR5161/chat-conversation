@@ -1,11 +1,19 @@
 import { IoSearchSharp } from "react-icons/io5";
-const SearchInput = () => {
+
+const SearchInput = ({ value, onChange }) => {
     return (
-        <form className="flex w-full items-center gap-2">
-            <input type="text" placeholder="Serach..." className="input input-bordered min-w-0 flex-1 rounded-full" />
-            <button type="submit" className="btn btn-circle shrink-0 bg-sky-500 text-white">
-                <IoSearchSharp className="w-6 h-6 outline-none" />
-            </button>
+        <form role="search" onSubmit={(event) => event.preventDefault()} className="shrink-0">
+            <label className="input input-bordered flex h-11 items-center gap-2 rounded-full">
+                <IoSearchSharp className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <input
+                    type="search"
+                    value={value}
+                    onChange={(event) => onChange(event.target.value)}
+                    placeholder="Rechercher..."
+                    aria-label="Rechercher un contact"
+                    className="min-w-0 flex-1 text-base"
+                />
+            </label>
         </form>
     );
 };

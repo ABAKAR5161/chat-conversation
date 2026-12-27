@@ -3,23 +3,43 @@
 @tailwind components;
 @tailwind utilities;
 
+/* La couleur de secours va sur html : sur body, elle cacherait le décor. */
 html {
-    min-height: 100%;
+    background-color: #0f172a;
 }
 
 body {
-    min-height: 100vh;
     margin: 0;
 }
 
-#root {
-    min-height: 100vh;
+/* Calque séparé : background-attachment: fixed s'affiche mal sur iOS. */
+body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2)), url("/bg.webp") center / cover no-repeat;
 }
 
-body {
-    background: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2)), url("/bg.png");
-    background-repeat: no-repeat;
-    background-size: cover;
-    background-position: center;
-    background-attachment: fixed;
+:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+
+@layer components {
+    .panel {
+        @apply bg-slate-900/85 text-slate-200 shadow-xl backdrop-blur-md;
+    }
+
+    .form-error {
+        @apply py-1 text-sm font-semibold text-red-300;
+    }
+
+    .btn-submit {
+        @apply btn btn-block mt-3 h-11 min-h-0 border-0 bg-sky-700 text-white hover:bg-sky-600;
+    }
+
+    .auth-link {
+        @apply mt-2 inline-flex min-h-[44px] items-center text-sm text-slate-200 underline hover:text-sky-300;
+    }
 }

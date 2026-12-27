@@ -1,17 +1,14 @@
 import User from "../models/auth.model.js";
+import { formatAuthUser } from "../utils/formatAuthUser.js";
 
 export async function getUsers(req, res) {
-    try {
-        const { _id: userId } = req.user;
-        const filterUsers = await User.find({ _id: { $ne: userId } }).select("-password");
-        return res.status(200).json(filterUsers);   
-    } catch (error) {
-        console.log("Error in getUsers controller", error.message);
-        return res.status(500).json({ message: "Internal Server Error" });
-        
-    }
-};
+    const users = await User.find({ _id: { $ne: req.user._id } })
+        .select("userName fullName gender")
+        .sort({ userName: 1 })
+        .lean();
+    return res.status(200).json(users);
+}
 
-export const checkAuth = async (req, res) => {
-    return res.status(200).json({ authUser: req.user });
+export const checkAuth = (req, res) => {
+    return res.status(200).json({ authUser: req.user ? formatAuthUser(req.user) : null });
 };

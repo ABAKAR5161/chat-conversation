@@ -17,8 +17,9 @@ Application web de messagerie en temps réel construite avec React, Express, Soc
 ## Fonctionnalités
 
 - Inscription, connexion et déconnexion avec authentification par cookie JWT.
-- Liste des autres utilisateurs et sélection d’une conversation.
-- Envoi et réception de messages en temps réel via Socket.IO.
+- Liste des autres utilisateurs, recherche par nom et statut en ligne.
+- Envoi et réception de messages en temps réel via Socket.IO, avec compteur de messages non lus.
+- Historique chargé par pages de 50 messages.
 - Interface responsive pour mobile, tablette et ordinateur.
 - Déploiement du frontend et de l’API sur un même service Render.
 
@@ -28,6 +29,7 @@ Application web de messagerie en temps réel construite avec React, Express, Soc
 - **Backend :** Node.js, Express et Socket.IO.
 - **Base de données :** MongoDB avec Mongoose.
 - **Authentification :** JSON Web Token (JWT), bcrypt et cookie HTTP-only.
+- **Tests :** Vitest, Supertest et Testing Library, exécutés par GitHub Actions.
 
 ## Prérequis
 
@@ -82,6 +84,9 @@ Ne partagez jamais le fichier `.env` et ne commitez pas vos identifiants ou secr
 
 | Commande | Description |
 | --- | --- |
+| `npm test` | Teste l’API et Socket.IO sur une base MongoDB en mémoire (téléchargée au premier lancement, environ 900 Mo sous Windows). |
+| `npm test --prefix frontend` | Teste l’interface. |
+| `npm run lint` | Vérifie le code du backend avec ESLint. |
 | `npm run nodemon` | Démarre l’API en mode développement avec redémarrage automatique. |
 | `npm start` | Démarre le serveur Node.js. |
 | `npm run build` | Compile le frontend pour la production. |
@@ -93,15 +98,23 @@ Pour lancer l’application en mode production localement, compilez d’abord le
 
 | Méthode | Route | Description | Authentification |
 | --- | --- | --- | --- |
+| `GET` | `/api/health` | Indique si le serveur et la base sont disponibles. | Non |
 | `POST` | `/api/auth/signup` | Crée un compte. | Non |
 | `POST` | `/api/auth/login` | Ouvre une session. | Non |
 | `POST` | `/api/auth/logout` | Ferme la session. | Non |
 | `GET` | `/api/users/checkAuth` | Vérifie la session courante. | Cookie JWT facultatif |
 | `GET` | `/api/users/` | Récupère les autres utilisateurs. | Oui |
-| `GET` | `/api/messages/:userId` | Récupère les messages avec un utilisateur. | Oui |
+| `GET` | `/api/messages/:userId` | Récupère 50 messages : `{ messages, hasMore }`. `?before=<id>` donne les précédents. | Oui |
 | `POST` | `/api/messages/send/:userId` | Envoie un message. | Oui |
 
-Les messages reçus sont également transmis en temps réel par Socket.IO.
+Les messages sont également transmis en temps réel par Socket.IO.
+
+## Sécurité
+
+- Socket.IO identifie l’utilisateur par le cookie de session signé, comme l’API.
+- 20 tentatives de connexion et 20 d’inscription maximum par adresse IP toutes les 15 minutes.
+- En-têtes de sécurité et Content Security Policy avec Helmet.
+- Validation des données côté serveur ; les emails des autres utilisateurs ne sont jamais envoyés.
 
 ## Déploiement sur Render
 
@@ -120,16 +133,21 @@ Le Blueprint installe les dépendances, compile le frontend et démarre le serve
 ```text
 backend/
   src/
+    app.js         Application Express
+    server.js      Démarrage du serveur
+    config/        Connexion à MongoDB
     controllers/   Logique des routes API
     models/        Modèles MongoDB
     routes/        Routes d’authentification, utilisateurs et messages
     socket/        Serveur Socket.IO
+  tests/           Tests de l’API et de Socket.IO
 frontend/
   src/
     components/    Composants de l’interface
     context/       Contexte Socket.IO
     pages/         Écrans de l’application
     store/         État global Zustand
+  tests/           Tests de l’interface
 docs/
   screenshots/     Captures d’écran de l’application
 ```

@@ -1,42 +1,29 @@
+const OPTIONS = [
+    { value: "male", label: "Homme" },
+    { value: "female", label: "Femme" },
+];
+
 const GenderCheckBox = ({ data, handleChange, errors }) => {
     return (
-        <div>
-            <div className="flex gap-4 mt-2">
-                <div className="form-control">
-                    <label className="label gap-2 cursor-pointer" htmlFor="male">
-                        <span className="label-text">Male</span>
+        <fieldset className="mt-2" aria-describedby={errors.gender ? "gender-error" : undefined}>
+            <legend className="px-1 text-base text-slate-100">Genre</legend>
+            <div className="flex gap-6">
+                {OPTIONS.map(({ value, label }) => (
+                    <label key={value} className="flex h-11 cursor-pointer items-center gap-2 px-1 text-slate-100">
                         <input
-                            checked={data.gender === "male"}
+                            checked={data.gender === value}
                             onChange={handleChange}
                             type="radio"
-                            className="radio border-slate-900"
+                            className="radio border-slate-300"
                             name="gender"
-                            id="male"
-                            value="male"
+                            value={value}
                         />
+                        {label}
                     </label>
-                </div>
-
-                <div className="form-control">
-                    <label className="label gap-2 cursor-pointer" htmlFor="female">
-                        <span className="label-text">Female</span>
-                        <input
-                            checked={data.gender === "female"}
-                            onChange={handleChange}
-                            type="radio"
-                            className="radio border-slate-900"
-                            name="gender"
-                            id="female"
-                            value="female"
-                        />
-                    </label>
-                </div>
+                ))}
             </div>
-
-            <div>
-                {errors?.gender && <p className="py-1 text-sm font-semibold text-orange-900">{errors.gender}</p>}
-            </div>
-        </div>
+            {errors.gender && <p id="gender-error" className="form-error">{errors.gender}</p>}
+        </fieldset>
     );
 };
 
